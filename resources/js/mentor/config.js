@@ -35,9 +35,10 @@ export const SECTIONS = {
   nako: {
     label: 'NAKO 10.0',
     aspects: [
-      { name:'Formal', max:10, guide:'Maksimum 40 poin (panduan).' },
-      { name:'Non Formal', max:30, guide:'Maksimum 40 poin (panduan).' },
-      { name:'Penampilan', max:25, guide:'Maksimum 20 poin (panduan).' },
+      { name:'Presensi Formal', max:50, guide:'Maksimum 50 poin (absensi penuh kegiatan formal).' },
+      { name:'Presensi Non Formal', max:50, guide:'Maksimum 50 poin (absensi penuh kegiatan non-formal).' },
+      { name:'Fashion Show', max:10, guide:'Maksimum 10 poin (peserta yang mengikuti fashion show).' },
+      { name:'Penampilan Prodi', max:10, guide:'Maksimum 10 poin (peserta yang tampil mewakili prodi).' },
     ],
     noteMax: 100,
   },
