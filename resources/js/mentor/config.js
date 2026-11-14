@@ -30,7 +30,7 @@ export const SECTIONS = {
       { name:'Keaktifan FGD',  max:35,  guide:'Maksimum 35 poin (keterlibatan aktif dalam kegiatan).' },
       { name:'Kedisiplinan',    max:20,  guide:'Maksimum 20 poin (ketepatan waktu dan aturan).' },
     ],
-    noteMax: 100,
+    noteMax: 120,
   },
   nako: {
     label: 'NAKO 10.0',
