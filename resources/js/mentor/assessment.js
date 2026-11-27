@@ -16,6 +16,11 @@ Object.entries(SECTIONS).forEach(([section, cfg]) => {
 });
 const aspectKey = (section, aspect, index) => aspect.key || `${section}_${index}`;
 
+function validScore(value, max) {
+  const score = Number(value);
+  return value !== '' && Number.isInteger(score) && score >= 0 && score <= max;
+}
+
 function sectionTotals(assessments) {
   const totals = {};
   const detailedSections = new Set();
@@ -78,17 +83,39 @@ export function renderSection(key) {
   const student = S.activeStu;
   const draftScores = student?.id ? (S.draft[student.id]?.[key] || {}) : {};
   const saved = student?.id ? (S.assessments[student.id] || {}) : {};
-  const legacyTotal = typeof saved[key] === 'number' ? saved[key] : null;
-  const hasSavedAspects = cfg.aspects.some((aspect, index) => saved[aspectKey(key, aspect, index)] !== undefined);
+  const savedSectionTotal = Number(saved[key]);
+  const hasLegacySectionTotal = saved[key] !== undefined && saved[key] !== null
+    && saved[key] !== '' && Number.isFinite(savedSectionTotal);
+  const savedAspectValues = cfg.aspects.map((aspect, index) => saved[aspectKey(key, aspect, index)]);
+  const hasSavedAspects = cfg.aspects.some((aspect, index) => validScore(savedAspectValues[index], aspect.max));
+
+  // Older data (or a previous client bug) may have stored a section total such as
+  // 200 under the first aspect key. Never render that total as an individual score.
+  const invalidLegacyTotal = !hasSavedAspects
+    ? savedAspectValues.reduce((sum, value, index) => {
+        const score = Number(value);
+        return value !== undefined && value !== null && value !== ''
+          && Number.isFinite(score) && !validScore(value, cfg.aspects[index].max)
+          ? sum + score
+          : sum;
+      }, 0)
+    : null;
+  const legacyTotal = hasLegacySectionTotal
+    ? savedSectionTotal
+    : invalidLegacyTotal;
 
   document.getElementById('assessBody').innerHTML = cfg.aspects.map((aspect, index) => {
-    const value = draftScores[index] ?? saved[aspectKey(key, aspect, index)] ?? '';
+    const draftValue = draftScores[index];
+    const savedValue = savedAspectValues[index];
+    const value = validScore(draftValue, aspect.max)
+      ? Number(draftValue)
+      : validScore(savedValue, aspect.max) ? Number(savedValue) : '';
     return `<tr>
       <td class="num">${index + 1}</td>
       <td class="asp">${esc(aspect.name)}</td>
       <td class="max-hint">${aspect.max}</td>
       <td class="inp">
-        <input class="score-inp" type="number" data-idx="${index}"
+        <input class="score-inp" type="number" step="1" data-idx="${index}"
           data-key="${aspectKey(key, aspect, index)}" data-max="${aspect.max}"
           value="${value}" placeholder="0-${aspect.max}" min="0" max="${aspect.max}"
           oninput="validateScore(this)" onchange="calcTotal()">
@@ -107,7 +134,7 @@ export function renderSection(key) {
 
   document.getElementById('totalMax').textContent = '/ ' + cfg.noteMax;
   calcTotal();
-  // Preserve visibility of the old total without inventing per-aspect values.
+  // Preserve visibility of a legacy total without placing it in an aspect input.
   if (legacyTotal !== null && !hasSavedAspects && !Object.keys(draftScores).length) {
     document.getElementById('totalVal').textContent = legacyTotal;
   }
@@ -117,6 +144,7 @@ export function validateScore(element) {
   const max = parseInt(element.dataset.max) || 100;
   if (element.value === '') {
     element.classList.remove('invalid');
+    calcTotal();
     return;
   }
   let value = parseFloat(element.value);
@@ -146,8 +174,9 @@ export function validateScore(element) {
 export function calcTotal() {
   let total = 0;
   document.querySelectorAll('#assessBody .score-inp').forEach(input => {
-    const value = parseFloat(input.value);
-    if (!Number.isNaN(value) && value >= 0) total += value;
+    const value = Number(input.value);
+    const max = Number(input.dataset.max);
+    if (input.value !== '' && Number.isInteger(value) && value >= 0 && value <= max) total += value;
   });
   document.getElementById('totalVal').textContent = Math.round(total);
 }
@@ -163,7 +192,8 @@ export function saveCurrentScores() {
   inputs.forEach(input => {
     const index = Number(input.dataset.idx);
     const value = Number(input.value);
-    if (input.value !== '' && !Number.isNaN(value)) scores[index] = Math.round(value);
+    const max = Number(input.dataset.max);
+    if (input.value !== '' && Number.isInteger(value) && value >= 0 && value <= max) scores[index] = value;
   });
   S.draft[student.id][S.activeSection] = scores;
 }
@@ -177,8 +207,8 @@ export function simpan() {
   let invalid = false;
   document.querySelectorAll('#assessBody .score-inp').forEach(input => {
     const max = parseInt(input.dataset.max) || 100;
-    const value = parseFloat(input.value);
-    if (input.value !== '' && (Number.isNaN(value) || value < 0 || value > max)) {
+    const value = Number(input.value);
+    if (input.value !== '' && (!Number.isInteger(value) || value < 0 || value > max)) {
       input.classList.add('invalid');
       invalid = true;
     }
@@ -197,7 +227,7 @@ export function simpan() {
     return;
   }
 
-  const total = Object.values(scores).reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
+  const total = Object.values(scores).reduce((sum, value) => sum + (Number(value) || 0), 0);
   const payload = {
     mahasiswa_id: student.id,
     section,
