@@ -19,7 +19,7 @@ return [
             'nako_0' => 50, 'nako_1' => 50, 'nako_2' => 10, 'nako_3' => 10,
         ]],
         'arus' => ['max' => 150, 'aspects' => [
-            'arus_0' => 75, 'arus_1' => 75, 'arus_2' => 75, 'arus_3' => 75,
+            'arus_0' => 75, 'arus_1' => 75,
         ]],
         'buku' => ['max' => 100, 'aspects' => [
             'journeytodtei' => 15, 'cv' => 10, 'mindmap' => 10, 'struktur' => 5, 'dosen' => 20,

@@ -60,17 +60,11 @@ class MahasiswaController extends Controller
     }
     public function poin()
     {
-        $penilaian = DB::table('penilaian')
+        $poin = DB::table('penilaian')
             ->where('mahasiswa_id', session('mahasiswa_id'))
-            ->get();
+            ->pluck('poin', 'kegiatan');
 
-        // Ubah menjadi array: forum => 90, ioh => 85, dst.
-        $nilai = [];
-        foreach ($penilaian as $item) {
-            $nilai[$item->kegiatan] = $item->poin;
-        }
-
-        $total = $penilaian->sum('poin');
+        [$nilai, $total] = $this->rekapPoin($poin->all());
 
         return view('poin-penilaian-mahasiswa', [
             'nilai' => $nilai,
@@ -107,7 +101,25 @@ class MahasiswaController extends Controller
         return view('kartu-kendali', [
             'mahasiswa'  => $mahasiswa,
             'activities' => $activities,
-            'total'      => $poin->sum(),
+            'total'      => $this->rekapPoin($poin->all())[1],
         ]);
+    }
+
+    /**
+     * Poin per section = jumlah rincian aspek bila ada, selain itu total lama section.
+     * Mencegah total lama dan rincian aspek terhitung dua kali.
+     */
+    private function rekapPoin(array $rows): array
+    {
+        $nilai = array_map('intval', $rows);
+        $total = 0;
+
+        foreach (config('penilaian.sections') as $section => $cfg) {
+            $rincian = array_intersect_key($nilai, $cfg['aspects'] ?? []);
+            $nilai[$section] = $rincian ? array_sum($rincian) : ($nilai[$section] ?? 0);
+            $total += $nilai[$section];
+        }
+
+        return [$nilai, $total];
     }
 }

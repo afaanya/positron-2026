@@ -128,7 +128,7 @@ const nilai = window.nilaiMahasiswa || {};
                     title: 'Seven Segment',
                     details: '',
                     points: nilai.seven || 0,
-                    maxPoints: 60
+                    maxPoints: 50
                 },
                 {
                     title: 'Coffe Offering',

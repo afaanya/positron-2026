@@ -48,8 +48,6 @@ export const SECTIONS = {
 
       { name:'Arus 1', max:75, guide:'Maksimum 75 poin (kehadiran).' },
       { name:'Arus 2', max:75, guide:'Maksimum 75 poin (kehadiran).' },
-      { name:'Arus 1', max:75, guide:'Maksimum 75 poin (panduan).' },
-      { name:'Arus 2', max:75, guide:'Maksimum 75 poin (panduan).' },
     ],
     noteMax: 150,
   },
