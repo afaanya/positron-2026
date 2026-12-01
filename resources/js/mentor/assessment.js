@@ -82,7 +82,8 @@ export function renderSection(key) {
   const hasSavedAspects = cfg.aspects.some((aspect, index) => saved[aspectKey(key, aspect, index)] !== undefined);
 
   document.getElementById('assessBody').innerHTML = cfg.aspects.map((aspect, index) => {
-    const value = draftScores[index] ?? saved[aspectKey(key, aspect, index)] ?? '';
+    // Start new/unsaved aspects at full points; preserve any existing score, including zero.
+    const value = draftScores[index] ?? saved[aspectKey(key, aspect, index)] ?? aspect.max;
     return `<tr>
       <td class="num">${index + 1}</td>
       <td class="asp">${esc(aspect.name)}</td>
