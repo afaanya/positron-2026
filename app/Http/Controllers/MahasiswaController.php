@@ -98,12 +98,18 @@ class MahasiswaController extends Controller
         }
 
         $poin = DB::table('penilaian')->where('mahasiswa_id', $mahasiswa->id)->pluck('poin', 'kegiatan');
+        $sections = config('penilaian.sections', []);
+        // Stempel muncul bila total lama section atau salah satu nilai aspeknya > 0.
+        $keysFor = fn (string $key) => array_merge([$key], array_keys($sections[$key]['aspects'] ?? []));
         $activities = collect([
-            'Forum Maba' => 'forum', 'LDK' => 'ldk', 'IOH' => 'ioh', 'NAKO' => 'nako',
-            'Coffee Offering' => 'coffe', 'Peserta Tet' => 'tetp', 'Arak-Arakan' => 'arak',
-            'Admin IG Angkatan' => 'adminigangkatan', 'Admin IG Offering' => 'adminigoffering',
-            'Dewan Komunal' => 'dewan', 'Staff Muda' => 'staffmuda',
-        ])->map(fn ($key, $label) => ['label' => $label, 'done' => ($poin[$key] ?? 0) > 0])->values()->all();
+            'Forum Maba' => $keysFor('forum'), 'LDK' => $keysFor('ldk'), 'IOH' => $keysFor('ioh'), 'NAKO' => $keysFor('nako'),
+            'Coffee Offering' => ['coffe'], 'Peserta Tet' => ['tetp'], 'Arak-Arakan' => ['arak'],
+            'Admin IG Angkatan' => ['adminigangkatan'], 'Admin IG Offering' => ['adminigoffering'],
+            'Dewan Komunal' => ['dewan'], 'Staff Muda' => ['staffmuda', 'ioh_3'],
+        ])->map(fn ($keys, $label) => [
+            'label' => $label,
+            'done' => collect($keys)->contains(fn ($key) => ($poin[$key] ?? 0) > 0),
+        ])->values()->all();
 
         return view('kartu-kendali', [
             'mahasiswa' => $mahasiswa,

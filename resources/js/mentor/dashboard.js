@@ -162,11 +162,21 @@ export function toggleEditDd(e,id){
 export function setStatus(id,status){
   const idx=S.students.findIndex(s=>s.id===id);
   if(idx===-1)return;
-  S.students[idx].status=status;
-  const [,label]=BADGE_MAP[status]||BADGE_MAP.belum;
-  showToast(`Status ${S.students[idx].nama} → ${label}`,'ok');
   closeAllDropdowns();
-  render();
+  fetch(window.__STATUS_URL__, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.__CSRF__, 'Accept': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ mahasiswa_id: id, status }),
+  }).then(async response => {
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal menyimpan status.');
+    S.students[idx].status=status;
+    S.students[idx].status_manual=true;
+    const [,label]=BADGE_MAP[status]||BADGE_MAP.belum;
+    showToast(`Status ${S.students[idx].nama} → ${label}`,'ok');
+    render();
+  }).catch(error => showToast(error.message || 'Gagal terhubung ke server.', 'err', 6000));
 }
 
 export function exportCSV(){

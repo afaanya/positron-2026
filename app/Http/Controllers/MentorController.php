@@ -64,6 +64,10 @@ class MentorController extends Controller
                 ->unique()
                 ->count();
             $status = $done === 0 ? 'belum' : ($done >= $totalSections ? 'selesai' : 'proses');
+            $manual = $student->status_penilaian ?? null;
+            if ($manual) {
+                $status = $manual;
+            }
 
             $code = $student->offering_code ?? $this->offeringCode($student);
             $letter = str_contains($code, '-') ? substr(strrchr($code, '-'), 1) : $code;
@@ -73,6 +77,7 @@ class MentorController extends Controller
                 'nim' => (string) $student->nim,
                 'jurusan' => ($student->program_studi ?: '—') . '/' . $letter,
                 'status' => $status,
+                'status_manual' => (bool) $manual,
                 'no_wa' => $student->no_wa,
             ];
             if ($saved) {
@@ -229,6 +234,25 @@ class MentorController extends Controller
                 ['poin' => $data['poin'], 'created_at' => now(), 'updated_at' => now()]
             );
         });
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Simpan status penilaian manual (dropdown Edit) untuk mahasiswa di offering mentor. */
+    public function saveStatus(Request $request)
+    {
+        $data = $request->validate([
+            'mahasiswa_id' => 'required|integer',
+            'status' => ['required', 'string', Rule::in(['selesai', 'proses', 'revisi', 'belum'])],
+        ]);
+
+        $mentorUser = session('mentor_user');
+        $student = DB::table('mahasiswa')->where('id', $data['mahasiswa_id'])->first(['id', 'offering_code']);
+        if (! $student || ($mentorUser && $student->offering_code !== $mentorUser)) {
+            return response()->json(['ok' => false, 'error' => 'Mahasiswa tidak ditemukan di offering Anda.'], 403);
+        }
+
+        DB::table('mahasiswa')->where('id', $student->id)->update(['status_penilaian' => $data['status']]);
 
         return response()->json(['ok' => true]);
     }

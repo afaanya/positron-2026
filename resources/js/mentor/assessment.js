@@ -225,7 +225,7 @@ export function simpan() {
     Object.assign(S.assessments[student.id], payload.scores);
     const done = Object.keys(sectionTotals(S.assessments[student.id])).length;
     const studentIndex = S.students.findIndex(item => String(item.id) === String(student.id));
-    if (studentIndex !== -1) {
+    if (studentIndex !== -1 && !S.students[studentIndex].status_manual) {
       S.students[studentIndex].status = done >= Object.keys(SECTIONS).length ? 'selesai' : done >= 1 ? 'proses' : 'belum';
     }
     showToast(`✓ Penilaian ${student.nama} — ${cfg.label} tersimpan (${Math.round(total)} poin).`, 'ok', 4000);

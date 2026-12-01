@@ -10,6 +10,7 @@
         window.__STUDENTS__ = @json($students ?? []);
         window.__ASSESS__   = @json((object) ($assessments ?? []));
         window.__SAVE_URL__ = @json(route('mentor.penilaian.save'));
+        window.__STATUS_URL__ = @json(route('mentor.status.save'));
         window.__CSRF__     = @json(csrf_token());
 
         // Blokir Ctrl + scroll mouse

@@ -314,12 +314,10 @@ if (!window.YT) {
 function onYouTubeIframeAPIReady() {
     if (document.getElementById('videoSambutan')) {
         playerSambutan = new YT.Player('videoSambutan', {
-            events: { 'onReady': function(e) { console.log('Desktop player ready'); } }
         });
     }
     if (document.getElementById('videoSambutanMobile')) {
         playerSambutanMobile = new YT.Player('videoSambutanMobile', {
-            events: { 'onReady': function(e) { console.log('Mobile player ready'); } }
         });
     }
 }

@@ -111,6 +111,10 @@ Route::middleware('mentor.auth')->prefix('mentor')->group(function () {
     Route::post('/penilaian', [MentorController::class, 'savePenilaian'])
         ->name('mentor.penilaian.save');
 
+    Route::post('/status', [MentorController::class, 'saveStatus'])
+        ->middleware('throttle:60,1')
+        ->name('mentor.status.save');
+
     Route::get('/kegiatan', function () {
         return view('mentor.kegiatan');
     })->name('mentor.kegiatan');
