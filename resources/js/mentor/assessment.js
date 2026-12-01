@@ -5,7 +5,7 @@
 import { S } from './state.js';
 import { SECTIONS } from './config.js';
 import { esc, showToast } from './utils.js';
-import { goTo } from './nav.js';
+import { goTo, setLeaveGuard } from './nav.js';
 import { render } from './dashboard.js';
 
 const ASPECT_TO_SECTION = {};
@@ -53,11 +53,62 @@ export function beriNilai(id) {
   showToast('Membuka penilaian: ' + student.nama, '');
 }
 
+// ── Peringatan nilai belum disimpan ──
+let dirty = false;
+document.addEventListener('input', e => { if (e.target.closest?.('#assessBody')) dirty = true; });
+window.addEventListener('beforeunload', e => {
+  if (!dirty) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
+
+function unsavedModal() {
+  let modal = document.getElementById('unsavedModal');
+  if (modal) return modal;
+  modal = document.createElement('div');
+  modal.className = 'modal-bg';
+  modal.id = 'unsavedModal';
+  modal.setAttribute('role', 'dialog');
+  modal.setAttribute('aria-modal', 'true');
+  modal.innerHTML = `
+    <div class="panel modal-box">
+      <h2 class="modal-title">Nilai belum disimpan</h2>
+      <p style="margin:10px 0 18px">Perubahan nilai di bagian ini belum disimpan. Simpan sekarang?</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+        <button class="btn-brn" data-act="stay">Batal</button>
+        <button class="btn-brn" data-act="discard">Keluar tanpa simpan</button>
+        <button class="btn-brn" data-act="save">Simpan Penilaian</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  return modal;
+}
+
+function confirmLeave(next) {
+  if (!dirty) { next(); return; }
+  const modal = unsavedModal();
+  const close = () => modal.classList.remove('open');
+  modal.querySelector('[data-act="stay"]').onclick = close;
+  modal.querySelector('[data-act="discard"]').onclick = () => {
+    close();
+    const student = S.activeStu;
+    if (student && S.draft?.[student.id]) delete S.draft[student.id][S.activeSection];
+    dirty = false;
+    next();
+  };
+  modal.querySelector('[data-act="save"]').onclick = () => { close(); simpan(next); };
+  modal.classList.add('open');
+}
+setLeaveGuard(confirmLeave);
+
 export function switchSection(key) {
-  saveCurrentScores();
-  S.activeSection = key;
-  renderSection(key);
-  setSbActive(key);
+  if (key === S.activeSection) return;
+  // Draft disimpan atau dibuang lewat confirmLeave, jadi tidak perlu disalin lagi di sini.
+  confirmLeave(() => {
+    S.activeSection = key;
+    renderSection(key);
+    setSbActive(key);
+  });
 }
 
 export function setSbActive(key) {
@@ -169,7 +220,7 @@ export function saveCurrentScores() {
   S.draft[student.id][S.activeSection] = scores;
 }
 
-export function simpan() {
+export function simpan(afterSave) {
   const student = S.activeStu;
   if (!student) {
     showToast('Tidak ada mahasiswa dipilih.', 'err');
@@ -229,6 +280,8 @@ export function simpan() {
       S.students[studentIndex].status = done >= Object.keys(SECTIONS).length ? 'selesai' : done >= 1 ? 'proses' : 'belum';
     }
     showToast(`✓ Penilaian ${student.nama} — ${cfg.label} tersimpan (${Math.round(total)} poin).`, 'ok', 4000);
+    dirty = false;
+    if (typeof afterSave === 'function') { render(); afterSave(); return; }
     setTimeout(() => { render(); goTo('page-dashboard'); }, 1000);
   }).catch(error => showToast(error.message || 'Gagal terhubung ke server.', 'err', 6000));
 }

@@ -4,7 +4,17 @@
 import { S } from './state.js';
 import { showToast } from './utils.js';
 
+let leaveGuard = null;
+// Dipasang oleh assessment.js: dipanggil sebelum keluar dari halaman penilaian.
+export function setLeaveGuard(fn){ leaveGuard = fn; }
+
 export function goTo(id){
+  const leaving = document.getElementById('page-penilaian')?.classList.contains('active') && id !== 'page-penilaian';
+  if (leaving && leaveGuard) { leaveGuard(() => showPage(id)); return; }
+  showPage(id);
+}
+
+function showPage(id){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.getElementById(id).classList.add('active');
   // Show sidebar toggle button only on penilaian page
