@@ -15,8 +15,8 @@ return [
         'ldk' => ['max' => 100, 'aspects' => [
             'ldk_0' => 20, 'ldk_1' => 25, 'ldk_2' => 35, 'ldk_3' => 20,
         ]],
-        'nako' => ['max' => 100, 'aspects' => [
-            'nako_0' => 10, 'nako_1' => 30, 'nako_2' => 25,
+        'nako' => ['max' => 120, 'aspects' => [
+            'nako_0' => 50, 'nako_1' => 50, 'nako_2' => 10, 'nako_3' => 10,
         ]],
         'arus' => ['max' => 150, 'aspects' => [
             'arus_0' => 75, 'arus_1' => 75, 'arus_2' => 75, 'arus_3' => 75,
