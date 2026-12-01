@@ -191,11 +191,13 @@ export function simpan() {
   saveCurrentScores();
   const section = S.activeSection;
   const cfg = SECTIONS[section];
-  const scores = S.draft[student.id]?.[section] || {};
-  if (cfg.aspects.some((aspect, index) => scores[index] === undefined)) {
-    showToast('Isi nilai untuk semua aspek sebelum menyimpan bagian ini.', 'err', 5000);
-    return;
-  }
+  const draftScores = S.draft[student.id]?.[section] || {};
+  // Empty inputs are valid and count as zero; normalize every aspect before saving.
+  const scores = Object.fromEntries(cfg.aspects.map((aspect, index) => [
+    index,
+    draftScores[index] === undefined ? 0 : Number(draftScores[index]),
+  ]));
+  S.draft[student.id][section] = scores;
 
   const total = Object.values(scores).reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
   const payload = {
