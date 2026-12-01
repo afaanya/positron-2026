@@ -1,6 +1,6 @@
 'use strict';
 /* ══════════════════════════════════════════════════════
-   ASSESSMENT — beri nilai, section switching, scoring, save, riwayat
+   ASSESSMENT — multi-section drafts and explicit save
    ══════════════════════════════════════════════════════ */
 import { S } from './state.js';
 import { SECTIONS } from './config.js';
@@ -28,12 +28,36 @@ function sectionTotals(assessments) {
       : Number(value) || 0;
     totals[section] = (totals[section] || 0) + points;
   });
-  // Avoid counting both a legacy section total and its detailed aspect rows.
   detailedSections.forEach(section => {
     if (Object.hasOwn(assessments || {}, section)) totals[section] -= Number(assessments[section]) || 0;
   });
   return totals;
 }
+
+function studentDraft(studentId) {
+  S.draft ??= {};
+  S.draft[studentId] ??= {};
+  return S.draft[studentId];
+}
+
+function hasDrafts(studentId = S.activeStu?.id) {
+  return Boolean(studentId != null && Object.keys(S.draft?.[studentId] || {}).length);
+}
+
+let dirty = false;
+let activeSectionDirty = false;
+let saving = false;
+
+document.addEventListener('input', event => {
+  if (!event.target.closest?.('#assessBody')) return;
+  dirty = true;
+  activeSectionDirty = true;
+});
+window.addEventListener('beforeunload', event => {
+  if (!dirty) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
 
 export function beriNilai(id) {
   const student = S.students.find(item => String(item.id) === String(id));
@@ -43,6 +67,8 @@ export function beriNilai(id) {
   }
   S.activeStu = student;
   S.activeSection = Object.keys(SECTIONS)[0];
+  activeSectionDirty = false;
+  dirty = hasDrafts(student.id);
   document.getElementById('penName').textContent = 'PENILAIAN MAHASISWA: ' + student.nama.toUpperCase();
   document.getElementById('penNIM').textContent = 'NIM ' + student.nim;
   goTo('page-penilaian');
@@ -53,14 +79,26 @@ export function beriNilai(id) {
   showToast('Membuka penilaian: ' + student.nama, '');
 }
 
-// ── Peringatan nilai belum disimpan ──
-let dirty = false;
-document.addEventListener('input', e => { if (e.target.closest?.('#assessBody')) dirty = true; });
-window.addEventListener('beforeunload', e => {
-  if (!dirty) return;
-  e.preventDefault();
-  e.returnValue = '';
-});
+function saveCurrentScores() {
+  const student = S.activeStu;
+  if (!student) return;
+  const inputs = document.querySelectorAll('#assessBody .score-inp');
+  if (!inputs.length) return;
+  const sectionDraft = {};
+  inputs.forEach(input => {
+    const index = Number(input.dataset.idx);
+    const value = Number(input.value);
+    if (input.value !== '' && !Number.isNaN(value)) sectionDraft[index] = Math.round(value);
+  });
+  studentDraft(student.id)[S.activeSection] = sectionDraft;
+}
+
+function persistVisibleSectionIfChanged() {
+  if (!activeSectionDirty) return;
+  saveCurrentScores();
+  activeSectionDirty = false;
+  dirty = true;
+}
 
 function unsavedModal() {
   let modal = document.getElementById('unsavedModal');
@@ -73,11 +111,11 @@ function unsavedModal() {
   modal.innerHTML = `
     <div class="panel modal-box">
       <h2 class="modal-title">Nilai belum disimpan</h2>
-      <p style="margin:10px 0 18px">Perubahan nilai di bagian ini belum disimpan. Simpan sekarang?</p>
+      <p style="margin:10px 0 18px">Ada perubahan nilai di beberapa kegiatan. Simpan semua perubahan sebelum keluar?</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
         <button class="btn-brn" data-act="stay">Batal</button>
         <button class="btn-brn" data-act="discard">Keluar tanpa simpan</button>
-        <button class="btn-brn" data-act="save">Simpan Penilaian</button>
+        <button class="btn-brn" data-act="save">Simpan Semua</button>
       </div>
     </div>`;
   document.body.appendChild(modal);
@@ -85,30 +123,34 @@ function unsavedModal() {
 }
 
 function confirmLeave(next) {
-  if (!dirty) { next(); return; }
+  persistVisibleSectionIfChanged();
+  if (!dirty && !hasDrafts()) { next(); return; }
   const modal = unsavedModal();
   const close = () => modal.classList.remove('open');
   modal.querySelector('[data-act="stay"]').onclick = close;
   modal.querySelector('[data-act="discard"]').onclick = () => {
     close();
-    const student = S.activeStu;
-    if (student && S.draft?.[student.id]) delete S.draft[student.id][S.activeSection];
+    if (S.activeStu) delete S.draft?.[S.activeStu.id];
     dirty = false;
+    activeSectionDirty = false;
+    renderSection(S.activeSection);
     next();
   };
-  modal.querySelector('[data-act="save"]').onclick = () => { close(); simpan(next); };
+  modal.querySelector('[data-act="save"]').onclick = () => {
+    simpan(next);
+  };
   modal.classList.add('open');
 }
 setLeaveGuard(confirmLeave);
 
 export function switchSection(key) {
-  if (key === S.activeSection) return;
-  // Draft disimpan atau dibuang lewat confirmLeave, jadi tidak perlu disalin lagi di sini.
-  confirmLeave(() => {
-    S.activeSection = key;
-    renderSection(key);
-    setSbActive(key);
-  });
+  if (key === S.activeSection || !SECTIONS[key]) return;
+  // Keep the current activity as an in-memory draft; no per-activity save prompt.
+  persistVisibleSectionIfChanged();
+  S.activeSection = key;
+  activeSectionDirty = false;
+  renderSection(key);
+  setSbActive(key);
 }
 
 export function setSbActive(key) {
@@ -127,13 +169,12 @@ export function renderSection(key) {
   document.getElementById('sectionLabel').textContent = cfg.label;
 
   const student = S.activeStu;
-  const draftScores = student?.id ? (S.draft[student.id]?.[key] || {}) : {};
+  const draftScores = student?.id ? (S.draft?.[student.id]?.[key] || {}) : {};
   const saved = student?.id ? (S.assessments[student.id] || {}) : {};
   const legacyTotal = typeof saved[key] === 'number' ? saved[key] : null;
   const hasSavedAspects = cfg.aspects.some((aspect, index) => saved[aspectKey(key, aspect, index)] !== undefined);
 
   document.getElementById('assessBody').innerHTML = cfg.aspects.map((aspect, index) => {
-    // Aspek yang belum dinilai dibiarkan kosong; nilai tersimpan (termasuk 0) tetap dipakai.
     const value = draftScores[index] ?? saved[aspectKey(key, aspect, index)] ?? '';
     return `<tr>
       <td class="num">${index + 1}</td>
@@ -149,7 +190,7 @@ export function renderSection(key) {
   }).join('');
 
   const legacyNotice = legacyTotal !== null && !hasSavedAspects
-    ? `<p><strong>Total lama yang tersimpan: ${legacyTotal}/${cfg.noteMax}.</strong> Data lama hanya menyimpan total, bukan rincian aspek. Total ini tidak dapat dibagi otomatis; masukkan rincian aspek yang benar untuk memperbaruinya.</p>`
+    ? `<p><strong>Total lama yang tersimpan: ${legacyTotal}/${cfg.noteMax}.</strong> Data lama hanya menyimpan total, bukan rincian aspek. Total ini tidak dapat dibagi otomatis; masukkan rincian aspek untuk memperbarui penilaian.</p>`
     : '';
   document.getElementById('guideBody').innerHTML = cfg.aspects
     .map(aspect => `<p><strong>${esc(aspect.name)}:</strong> ${esc(aspect.guide)}</p>`)
@@ -159,7 +200,6 @@ export function renderSection(key) {
 
   document.getElementById('totalMax').textContent = '/ ' + cfg.noteMax;
   calcTotal();
-  // Preserve visibility of the old total without inventing per-aspect values.
   if (legacyTotal !== null && !hasSavedAspects && !Object.keys(draftScores).length) {
     document.getElementById('totalVal').textContent = legacyTotal;
   }
@@ -204,28 +244,35 @@ export function calcTotal() {
   document.getElementById('totalVal').textContent = Math.round(total);
 }
 
-export function saveCurrentScores() {
-  const student = S.activeStu;
-  if (!student) return;
-  S.draft ??= {};
-  const inputs = document.querySelectorAll('#assessBody .score-inp');
-  if (!inputs.length) return;
-  S.draft[student.id] ??= {};
-  const scores = {};
-  inputs.forEach(input => {
-    const index = Number(input.dataset.idx);
-    const value = Number(input.value);
-    if (input.value !== '' && !Number.isNaN(value)) scores[index] = Math.round(value);
+async function postSection(student, section, draftScores) {
+  const cfg = SECTIONS[section];
+  const scores = Object.fromEntries(cfg.aspects.map((aspect, index) => [
+    aspectKey(section, aspect, index),
+    draftScores[index] === undefined ? 0 : Math.round(Number(draftScores[index]) || 0),
+  ]));
+  const response = await fetch(window.__SAVE_URL__, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-TOKEN': window.__CSRF__,
+      'Accept': 'application/json',
+    },
+    credentials: 'same-origin',
+    body: JSON.stringify({ mahasiswa_id: student.id, section, scores }),
   });
-  S.draft[student.id][S.activeSection] = scores;
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.ok) throw new Error(result.error || `Gagal menyimpan ${cfg.label}.`);
+  return Object.values(scores).reduce((sum, value) => sum + value, 0);
 }
 
-export function simpan(afterSave) {
+export async function simpan(afterSave) {
   const student = S.activeStu;
   if (!student) {
     showToast('Tidak ada mahasiswa dipilih.', 'err');
     return;
   }
+  if (saving) return;
+
   let invalid = false;
   document.querySelectorAll('#assessBody .score-inp').forEach(input => {
     const max = parseInt(input.dataset.max) || 100;
@@ -240,50 +287,54 @@ export function simpan(afterSave) {
     return;
   }
 
+  // Save visible inputs too, then persist every section drafted for this student.
   saveCurrentScores();
-  const section = S.activeSection;
-  const cfg = SECTIONS[section];
-  const draftScores = S.draft[student.id]?.[section] || {};
-  // Empty inputs are valid and count as zero; normalize every aspect before saving.
-  const scores = Object.fromEntries(cfg.aspects.map((aspect, index) => [
-    index,
-    draftScores[index] === undefined ? 0 : Number(draftScores[index]),
-  ]));
-  S.draft[student.id][section] = scores;
+  activeSectionDirty = false;
+  dirty = true;
+  const drafts = studentDraft(student.id);
+  const sectionsToSave = Object.keys(drafts).filter(section => SECTIONS[section]);
+  if (!sectionsToSave.length) return;
 
-  const total = Object.values(scores).reduce((sum, value) => sum + (parseFloat(value) || 0), 0);
-  const payload = {
-    mahasiswa_id: student.id,
-    section,
-    scores: Object.fromEntries(cfg.aspects.map((aspect, index) => [aspectKey(section, aspect, index), Math.round(scores[index])])),
-  };
+  saving = true;
+  const saveButton = document.querySelector('#page-penilaian .act-row button');
+  if (saveButton) saveButton.disabled = true;
+  let savedPoints = 0;
+  try {
+    for (const section of sectionsToSave) {
+      const draftScores = drafts[section] || {};
+      const points = await postSection(student, section, draftScores);
+      savedPoints += points;
+      S.assessments[student.id] ??= {};
+      delete S.assessments[student.id][section];
+      const cfg = SECTIONS[section];
+      cfg.aspects.forEach((aspect, index) => {
+        S.assessments[student.id][aspectKey(section, aspect, index)] = draftScores[index] === undefined
+          ? 0
+          : Math.round(Number(draftScores[index]) || 0);
+      });
+      delete drafts[section];
+    }
 
-  fetch(window.__SAVE_URL__, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRF-TOKEN': window.__CSRF__,
-      'Accept': 'application/json',
-    },
-    credentials: 'same-origin',
-    body: JSON.stringify(payload),
-  }).then(async response => {
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal menyimpan nilai.');
-
-    S.assessments[student.id] ??= {};
-    delete S.assessments[student.id][section];
-    Object.assign(S.assessments[student.id], payload.scores);
-    const done = Object.keys(sectionTotals(S.assessments[student.id])).length;
+    if (!Object.keys(drafts).length) delete S.draft[student.id];
+    dirty = hasDrafts(student.id);
     const studentIndex = S.students.findIndex(item => String(item.id) === String(student.id));
     if (studentIndex !== -1 && !S.students[studentIndex].status_manual) {
+      const done = Object.keys(sectionTotals(S.assessments[student.id])).length;
       S.students[studentIndex].status = done >= Object.keys(SECTIONS).length ? 'selesai' : done >= 1 ? 'proses' : 'belum';
     }
-    showToast(`✓ Penilaian ${student.nama} — ${cfg.label} tersimpan (${Math.round(total)} poin).`, 'ok', 4000);
-    dirty = false;
-    if (typeof afterSave === 'function') { render(); afterSave(); return; }
-    setTimeout(() => { render(); goTo('page-dashboard'); }, 1000);
-  }).catch(error => showToast(error.message || 'Gagal terhubung ke server.', 'err', 6000));
+
+    render();
+    if (S.activeStu?.id === student.id) renderSection(S.activeSection);
+    showToast(`✓ Semua perubahan tersimpan (${sectionsToSave.length} kegiatan, ${Math.round(savedPoints)} poin).`, 'ok', 4000);
+    if (typeof afterSave === 'function') afterSave();
+    // Normal save deliberately stays on the assessment page for entering more scores.
+  } catch (error) {
+    dirty = true;
+    showToast(error.message || 'Gagal terhubung ke server.', 'err', 6000);
+  } finally {
+    saving = false;
+    if (saveButton) saveButton.disabled = false;
+  }
 }
 
 export function riwayat() {
@@ -292,8 +343,16 @@ export function riwayat() {
     showToast('Pilih mahasiswa terlebih dahulu.', 'err');
     return;
   }
-  const assessments = S.assessments[student.id];
-  if (!assessments || !Object.keys(assessments).length) {
+  const assessments = { ...(S.assessments[student.id] || {}) };
+  const draft = S.draft?.[student.id] || {};
+  Object.entries(draft).forEach(([section, scores]) => {
+    const cfg = SECTIONS[section];
+    if (!cfg) return;
+    cfg.aspects.forEach((aspect, index) => {
+      assessments[aspectKey(section, aspect, index)] = scores[index] ?? 0;
+    });
+  });
+  if (!Object.keys(assessments).length) {
     showToast('Belum ada riwayat penilaian untuk ' + student.nama + '.', '');
     return;
   }
