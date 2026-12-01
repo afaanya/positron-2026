@@ -86,8 +86,9 @@ export const BADGE_MAP = {
 };
 export const PAGE_SIZE = 8;
 
-export const BATAS_LULUS = 575;
-export const MAX_NILAI = Object.values(SECTIONS).reduce((t, sec) => t + sec.noteMax, 0);
+// Sinkron dengan config/penilaian.php (batas_lulus, max_total).
+export const BATAS_LULUS = 700;
+export const MAX_NILAI = 1000;
 
 export const KELULUSAN_BADGE = {
   lulus: ['b-lulus', 'Lulus'],

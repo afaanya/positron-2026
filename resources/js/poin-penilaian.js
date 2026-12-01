@@ -70,7 +70,9 @@ function updateProgress() {
             maxTotal += task.maxPoints;
         });
     });
-    const percent = maxTotal === 0 ? 0 : Math.round((total / maxTotal) * 100);
+    // Pakai total maksimal resmi (config penilaian.max_total) bila tersedia.
+    maxTotal = Number(document.getElementById('maxPoints')?.textContent) || maxTotal;
+    const percent = maxTotal === 0 ? 0 : Math.min(100, Math.round((total / maxTotal) * 100));
     progressPercentEl.textContent = `${percent}%`;
     progressFill.style.width = `${percent}%`;
     totalPointsEl.textContent = total;

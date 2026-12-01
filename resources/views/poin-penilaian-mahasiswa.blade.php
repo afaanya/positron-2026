@@ -26,7 +26,7 @@
                 <div class="stat-card" id="boardStatus">
                     <div class="stat-title">Total Poin</div>
                     <div class="stat-value">
-                        <span id="totalPoints">0</span>/<span id="maxPoints">1000</span>
+                        <span id="totalPoints">0</span>/<span id="maxPoints">{{ $maksimal }}</span>
                     </div>
                 </div>
 

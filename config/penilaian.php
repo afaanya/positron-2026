@@ -5,6 +5,10 @@
  * Aspect keys untuk section lama dibuat stabil agar setiap nilai bisa disimpan terpisah.
  */
 return [
+    // Ketentuan panitia: total maksimal 1000, minimal lulus 700.
+    'max_total' => 1000,
+    'batas_lulus' => 700,
+
     'sections' => [
         'forum' => ['max' => 200, 'aspects' => [
             'forum_0' => 60, 'forum_1' => 60, 'forum_2' => 40, 'forum_3' => 40,

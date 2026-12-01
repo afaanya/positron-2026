@@ -76,12 +76,12 @@ class MahasiswaController extends Controller
             }
         }
 
-        $maksimal = array_sum(array_column($sections, 'max'));
+        $maksimal = config('penilaian.max_total');
         return view('poin-penilaian-mahasiswa', [
             'nilai' => $nilai,
             'total' => $total,
             'maksimal' => $maksimal,
-            'lulus' => $total >= 575,
+            'lulus' => $total >= config('penilaian.batas_lulus'),
         ]);
     }
 
