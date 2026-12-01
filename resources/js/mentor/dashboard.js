@@ -26,8 +26,8 @@ export function getFiltered(){
   });
 }
 
-function getKelulusan(total, status){
-  if(status !== 'selesai') return KELULUSAN_BADGE.none;
+// Kelulusan langsung dari total poin, tidak menunggu status Selesai.
+function getKelulusan(total){
   if(total === null) return KELULUSAN_BADGE.none;
   return total >= BATAS_LULUS ? KELULUSAN_BADGE.lulus : KELULUSAN_BADGE.gagal;
 }
@@ -64,7 +64,7 @@ export function render(){
       const [bc,bl]=BADGE_MAP[s.status]||BADGE_MAP.belum;
       const a=S.assessments[s.id];
       const scoreTip=calcGrandTotal(a);
-      const [kc,kl]=getKelulusan(scoreTip, s.status);
+      const [kc,kl]=getKelulusan(scoreTip);
       return `<tr>
         <td class="td-no">${start+i+1}</td>
         <td class="td-nm">${esc(s.nama)}</td>
@@ -86,7 +86,7 @@ export function render(){
             </div>
           </div>
         </td>
-        <td><span class="badge ${kc}" title="${s.status==='selesai'?'Batas lulus: '+BATAS_LULUS+' / '+MAX_NILAI+' poin':'Menunggu status Selesai'}">${kl}</span></td>
+        <td><span class="badge ${kc}" title="${'Batas lulus: '+BATAS_LULUS+' / '+MAX_NILAI+' poin'}">${kl}</span></td>
       </tr>`;
     }).join('');
   }
@@ -173,7 +173,7 @@ export function exportCSV(){
   const header=['No','Nama','NIM','Prodi/Offering','Status','Total Poin','Status Kelulusan'];
   const rows=S.students.map((student,index)=>{
     const total=calcGrandTotal(S.assessments[student.id]);
-    const [,label]=getKelulusan(total,student.status);
+    const [,label]=getKelulusan(total);
     return [index+1,student.nama,student.nim,student.jurusan,BADGE_MAP[student.status]?.[1]||student.status,total??'–',label].join(',');
   });
   const csv=[header.join(','),...rows].join('\n');
