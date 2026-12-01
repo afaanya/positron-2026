@@ -25,8 +25,8 @@ return [
             'journeytodtei' => 15, 'cv' => 10, 'mindmap' => 10, 'struktur' => 5, 'dosen' => 20,
             'denah' => 5, 'ttdoff' => 10, 'ttdkel' => 10, 'ttdhmd' => 15,
         ]],
-        'partisipasi' => ['max' => 275, 'aspects' => [
-            'dewan' => 35, 'seven' => 50, 'coffe' => 15, 'tetp' => 35, 'staffmuda' => 25,
+        'partisipasi' => ['max' => 250, 'aspects' => [
+            'dewan' => 35, 'seven' => 50, 'coffe' => 15, 'tetp' => 35,
             'arak' => 20, 'ecup' => 15, 'adminigangkatan' => 50, 'adminigoffering' => 30,
         ]],
     ],

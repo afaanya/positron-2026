@@ -11,65 +11,76 @@ class MahasiswaController extends Controller
 {
     public function edit()
     {
-        $biodata = DB::table('mahasiswa')
-            ->where('id', session('mahasiswa_id'))
-            ->first();
-
+        $biodata = DB::table('mahasiswa')->where('id', session('mahasiswa_id'))->first();
         if (! $biodata) {
             return redirect()->route('home');
         }
 
         return view('biodata-edit', compact('biodata'));
     }
+
     public function update(Request $request)
     {
-        $request->validate([
-            'no_wa' => 'required|max:20',
-        ]);
+        $request->validate(['no_wa' => 'required|max:20']);
+        $data = ['no_wa' => $request->no_wa];
 
-        $data = [
-            'no_wa' => $request->no_wa,
-        ];
-
-        if (
-            $request->filled('password_lama') ||
-            $request->filled('password_baru') ||
-            $request->filled('password_baru_confirmation')
-        ) {
+        if ($request->filled('password_lama') || $request->filled('password_baru') || $request->filled('password_baru_confirmation')) {
             $request->validate([
                 'password_lama' => 'required',
                 'password_baru' => 'required|min:8|confirmed',
             ]);
-            $mahasiswa = DB::table('mahasiswa')
-                ->where('id', session('mahasiswa_id'))
-                ->first();
+            $mahasiswa = DB::table('mahasiswa')->where('id', session('mahasiswa_id'))->first();
             if (! PasswordHelper::matches($request->password_lama, $mahasiswa->password)) {
-                return back()->withErrors([
-                    'password_lama' => 'Password lama tidak sesuai.'
-                ]);
+                return back()->withErrors(['password_lama' => 'Password lama tidak sesuai.']);
             }
             $data['password'] = Hash::make($request->password_baru);
         }
 
-        DB::table('mahasiswa')
-            ->where('id', session('mahasiswa_id'))
-            ->update($data);
-
-        return redirect()->route('biodata')
-            ->with('success', 'Biodata berhasil diperbarui.');
+        DB::table('mahasiswa')->where('id', session('mahasiswa_id'))->update($data);
+        return redirect()->route('biodata')->with('success', 'Biodata berhasil diperbarui.');
     }
+
     public function poin()
     {
-        $poin = DB::table('penilaian')
-            ->where('mahasiswa_id', session('mahasiswa_id'))
-            ->pluck('poin', 'kegiatan');
+        $penilaian = DB::table('penilaian')->where('mahasiswa_id', session('mahasiswa_id'))->get();
+        $nilai = [];
+        foreach ($penilaian as $item) {
+            $nilai[$item->kegiatan] = (int) $item->poin;
+        }
 
-        [$nilai, $total] = $this->rekapPoin($poin->all());
+        $sections = config('penilaian.sections', []);
+        // If detailed aspect records exist, they replace (not add to) the old section total.
+        foreach ($sections as $section => $config) {
+            $aspects = $config['aspects'] ?? [];
+            $hasAspectScores = collect(array_keys($aspects))->contains(fn ($key) => array_key_exists($key, $nilai));
+            if ($hasAspectScores) {
+                unset($nilai[$section]);
+            }
+        }
 
+        // This total uses stored records only, avoiding duplicate legacy section totals.
+        $total = array_sum($nilai);
+
+        // Consolidated categories render as one task on the student points page.
+        foreach ($sections as $section => $config) {
+            if (in_array($section, ['forum', 'ioh', 'ldk', 'nako', 'arus'], true)) {
+                $aspectScores = [];
+                foreach (array_keys($config['aspects'] ?? []) as $aspect) {
+                    if (array_key_exists($aspect, $nilai)) {
+                        $aspectScores[] = $nilai[$aspect];
+                    }
+                }
+                if ($aspectScores) {
+                    $nilai[$section] = array_sum($aspectScores);
+                }
+            }
+        }
+
+        $maksimal = array_sum(array_column($sections, 'max'));
         return view('poin-penilaian-mahasiswa', [
             'nilai' => $nilai,
             'total' => $total,
-            'maksimal' => 815,
+            'maksimal' => $maksimal,
             'lulus' => $total >= 575,
         ]);
     }
@@ -86,11 +97,7 @@ class MahasiswaController extends Controller
             return redirect()->route('home');
         }
 
-        $poin = DB::table('penilaian')
-            ->where('mahasiswa_id', $mahasiswa->id)
-            ->pluck('poin', 'kegiatan');
-
-        // Urutan = urutan stempel di kartu; stempel muncul kalau kegiatan sudah dinilai (> 0).
+        $poin = DB::table('penilaian')->where('mahasiswa_id', $mahasiswa->id)->pluck('poin', 'kegiatan');
         $activities = collect([
             'Forum Maba' => 'forum', 'LDK' => 'ldk', 'IOH' => 'ioh', 'NAKO' => 'nako',
             'Coffee Offering' => 'coffe', 'Peserta Tet' => 'tetp', 'Arak-Arakan' => 'arak',
@@ -99,27 +106,9 @@ class MahasiswaController extends Controller
         ])->map(fn ($key, $label) => ['label' => $label, 'done' => ($poin[$key] ?? 0) > 0])->values()->all();
 
         return view('kartu-kendali', [
-            'mahasiswa'  => $mahasiswa,
+            'mahasiswa' => $mahasiswa,
             'activities' => $activities,
-            'total'      => $this->rekapPoin($poin->all())[1],
+            'total' => $poin->sum(),
         ]);
-    }
-
-    /**
-     * Poin per section = jumlah rincian aspek bila ada, selain itu total lama section.
-     * Mencegah total lama dan rincian aspek terhitung dua kali.
-     */
-    private function rekapPoin(array $rows): array
-    {
-        $nilai = array_map('intval', $rows);
-        $total = 0;
-
-        foreach (config('penilaian.sections') as $section => $cfg) {
-            $rincian = array_intersect_key($nilai, $cfg['aspects'] ?? []);
-            $nilai[$section] = $rincian ? array_sum($rincian) : ($nilai[$section] ?? 0);
-            $total += $nilai[$section];
-        }
-
-        return [$nilai, $total];
     }
 }
