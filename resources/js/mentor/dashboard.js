@@ -1,3 +1,7 @@
+/* ══════════════════════════════════════════════════════
+   DASHBOARD — table render, filtering, pagination, status edit, CSV export
+   ══════════════════════════════════════════════════════ */
+'use strict';
 import { S } from './state.js';
 import { BADGE_MAP, PAGE_SIZE, BATAS_LULUS, MAX_NILAI, KELULUSAN_BADGE, SECTIONS } from './config.js';
 import { esc, showToast } from './utils.js';
@@ -6,8 +10,8 @@ import { closeAllDropdowns } from './nav.js';
 const ASPECT_TO_SECTION = {};
 Object.entries(SECTIONS).forEach(([section, cfg]) => {
   (cfg.aspects || []).forEach((aspect, index) => {
-    const key = aspect.key || `${section}_${index}`;
-    ASPECT_TO_SECTION[key] = section;
+    // Explicit keys are used by standalone categories; others follow section_index.
+    ASPECT_TO_SECTION[aspect.key || `${section}_${index}`] = section;
   });
 });
 
@@ -22,6 +26,7 @@ export function getFiltered(){
   });
 }
 
+// Graduation is based on points, independently of assessment completion status.
 function getKelulusan(total){
   if(total === null) return KELULUSAN_BADGE.none;
   return total >= BATAS_LULUS ? KELULUSAN_BADGE.lulus : KELULUSAN_BADGE.gagal;
@@ -33,7 +38,7 @@ function calcGrandTotal(assessments){
   let total = 0;
   Object.entries(assessments).forEach(([activity, value])=>{
     if(SECTIONS[activity]) {
-      // Legacy section totals are ignored whenever detailed aspect rows exist.
+      // Detailed aspect scores replace the legacy section aggregate.
       const hasDetail = Object.keys(assessments).some(key => ASPECT_TO_SECTION[key] === activity);
       if(!hasDetail) total += Number(value) || 0;
     } else if(ASPECT_TO_SECTION[activity]) {
@@ -95,4 +100,96 @@ export function render(){
   for(let p=startP;p<=endP;p++) pnHTML+=`<button class="pg-btn${p===S.curPage?' cur':''}" onclick="goPage(${p})" aria-current="${p===S.curPage?'page':'false'}">${p}</button>`;
   pgNums.innerHTML=pnHTML;
   document.getElementById('pgInfo').textContent=`Menampilkan ${total===0?0:start+1}–${Math.min(start+PAGE_SIZE,total)} dari ${total} mahasiswa`;
+}
+
+export function goPage(dir){
+  const rows=getFiltered();
+  const totalPages=Math.max(1,Math.ceil(rows.length/PAGE_SIZE));
+  if(dir==='first') S.curPage=1;
+  else if(dir==='prev') S.curPage=Math.max(1,S.curPage-1);
+  else if(dir==='next') S.curPage=Math.min(totalPages,S.curPage+1);
+  else if(dir==='last') S.curPage=totalPages;
+  else S.curPage=Math.min(totalPages,Math.max(1,dir));
+  render();
+  document.querySelector('.table-card')?.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+export function setPill(k){
+  S.pill=k; S.curPage=1;
+  ['all','selesai','belum'].forEach(p=>{
+    const el=document.getElementById('pill-'+p);
+    if(el){el.classList.toggle('active',p===k);el.setAttribute('aria-pressed',p===k?'true':'false');}
+  });
+  document.getElementById('filterSel').value='';
+  render();
+}
+
+export function lihat(id){
+  const s=S.students.find(x=>x.id===id);
+  if(!s)return;
+  const modal=document.getElementById('mentorBiodata');
+  modal.style.display='flex';
+  document.getElementById('bioNama').textContent=s.nama;
+  document.getElementById('bioNim').textContent=s.nim;
+  const wa=document.getElementById('bioWa');
+  if(s.no_wa){
+    wa.href='https://wa.me/62'+s.no_wa.replace(/^0/,'');
+    wa.textContent='Chat WhatsApp';
+  }else{
+    wa.removeAttribute('href');
+    wa.textContent='Belum ada nomor WA';
+  }
+}
+
+export function tutupBiodata(){document.getElementById('mentorBiodata').style.display='none';}
+
+export function toggleEditDd(e,id){
+  e.stopPropagation();
+  const menu=document.getElementById('edd-'+id);
+  const wasOpen=menu.classList.contains('open');
+  closeAllDropdowns();
+  if(!wasOpen){
+    menu.classList.add('open');
+    const button=e.currentTarget||e.target.closest('button');
+    const rect=button.getBoundingClientRect();
+    menu.style.position='fixed';
+    menu.style.top=(rect.bottom+4)+'px';
+    menu.style.left='auto';
+    menu.style.right=(window.innerWidth-rect.right)+'px';
+  }
+}
+
+export function setStatus(id,status){
+  const idx=S.students.findIndex(s=>s.id===id);
+  if(idx===-1)return;
+  closeAllDropdowns();
+  fetch(window.__STATUS_URL__, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': window.__CSRF__, 'Accept': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify({ mahasiswa_id: id, status }),
+  }).then(async response => {
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.ok) throw new Error(result.error || 'Gagal menyimpan status.');
+    S.students[idx].status=status;
+    S.students[idx].status_manual=true;
+    const [,label]=BADGE_MAP[status]||BADGE_MAP.belum;
+    showToast(`Status ${S.students[idx].nama} → ${label}`,'ok');
+    render();
+  }).catch(error => showToast(error.message || 'Gagal terhubung ke server.', 'err', 6000));
+}
+
+export function exportCSV(){
+  const header=['No','Nama','NIM','Prodi/Offering','Status','Total Poin','Status Kelulusan'];
+  const rows=S.students.map((student,index)=>{
+    const total=calcGrandTotal(S.assessments[student.id]);
+    const [,label]=getKelulusan(total);
+    return [index+1,student.nama,student.nim,student.jurusan,BADGE_MAP[student.status]?.[1]||student.status,total??'–',label].join(',');
+  });
+  const csv=[header.join(','),...rows].join('\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const link=Object.assign(document.createElement('a'),{href:url,download:'positron2026_maba.csv'});
+  document.body.appendChild(link);link.click();document.body.removeChild(link);URL.revokeObjectURL(url);
+  showToast('Data diekspor ke positron2026_maba.csv','ok');
 }
